@@ -205,17 +205,20 @@ aside.panel { position: sticky; top: 16px; display: grid; }
           <div id="wpWrap" hidden>
             <label for="jenisWp" style="display:block;margin:6px 0">Jenis Wajib Pajak</label>
             <select id="jenisWp" aria-label="Jenis Wajib Pajak">
+              <option value="">— Pilih jenis Wajib Pajak —</option>
               <option value="pribadi">Perorangan</option>
               <option value="badan">Badan Hukum / Yayasan</option>
             </select>
+            <p class="draftnote" id="wpHint" hidden style="margin:8px 0 0">Pilih jenis Wajib Pajak dulu agar persyaratan identitas muncul.</p>
           </div>
           <div id="statusWrap" hidden>
-            <label style="display:block;margin:6px 0">Status tanah (ditanyakan lebih dulu)</label>
-            <div class="seg" id="seg">
-              <button type="button" data-s="sert" aria-pressed="false">Sudah bersertifikat</button>
-              <button type="button" data-s="belum" aria-pressed="false">Belum bersertifikat</button>
-              <button type="button" data-s="mati" aria-pressed="false">Sertifikat sudah mati (habis masa berlaku)</button>
-            </div>
+            <label for="statusTanah" style="display:block;margin:6px 0">Status tanah (ditanyakan lebih dulu)</label>
+            <select id="statusTanah" aria-label="Status tanah">
+              <option value="">— Pilih status tanah —</option>
+              <option value="sert">Sudah bersertifikat</option>
+              <option value="belum">Belum bersertifikat</option>
+              <option value="mati">Sertifikat sudah mati (habis masa berlaku)</option>
+            </select>
             <p class="draftnote" id="statusHint" hidden style="margin:8px 0 0">Pilih status tanah dulu agar persyaratan bukti kepemilikan tanah muncul.</p>
           </div>
         </div>
@@ -641,6 +644,7 @@ aside.panel { position: sticky; top: 16px; display: grid; }
   function id458(f) { return { ident: 1, full: !!f }; }
   /* Identitas (SK 458/2024): Orang Pribadi = KTP / KITAP (WNA); Badan = NIB, NPWP Badan, KTP pengurus, akta pendirian/perubahan */
   function realIdent(n, wp) {
+    if (!wp) return null;
     var t = n.full ? "Fotokopi identitas berupa:" : "Identitas berupa:";
     if (wp === "badan") return { code: "-", text: t, short: "Identitas", kids: [
       { code: "-", text: "Wajib Pajak Badan (Badan Hukum / Yayasan)", kids: [ L("Perizinan Berusaha (NIB)"), L("NPWP Badan"), L("KTP pengurus Badan"), L("Akta pendirian / perubahan") ] }
@@ -649,6 +653,7 @@ aside.panel { position: sticky; top: 16px; display: grid; }
       { code: "-", text: "Wajib Pajak Orang Pribadi (Perorangan)", kids: [ L("KTP"), L("Kartu Izin Tinggal Tetap (KITAP)", 1, "Khusus WNA, sebagai pengganti KTP") ] }
     ]};
   }
+  var keepEmpty = false;
   var statusWp = "pribadi", WP_LBL = { pribadi: "Perorangan", badan: "Badan Hukum / Yayasan" };
   function milik458(lurah, opt) { return { milik: 1, lurah: lurah, opt: opt }; }
   function realMilik(n, st) {
@@ -662,7 +667,30 @@ aside.panel { position: sticky; top: 16px; display: grid; }
     if (n.lurah) kids.push(L("Surat Keterangan Lurah (PM.1)"));
     return { code: "-", text: st === "mati" ? "Bukti kepemilikan tanah (sertipikat sudah mati):" : "Bukti kepemilikan tanah (belum bersertipikat):", short: "Bukti kepemilikan tanah", kids: kids };
   }
-  function expandK(nodes, st) { return nodes.map(function (n) { return n.ident ? realIdent(n, statusWp) : (n.milik ? (st ? realMilik(n, st) : null) : n); }).filter(Boolean); }
+  /* Mode "master": belum ada jenis permohonan dipilih -> tampilkan semua persyaratan (tanpa centang) */
+  var master = false;
+  function identAll(n) {
+    return { code: "-", text: n.full ? "Fotokopi identitas berupa:" : "Identitas berupa:", short: "Identitas", kids: [
+      { code: "-", text: "Wajib Pajak Orang Pribadi (Perorangan)", kids: [ L("KTP"), L("Kartu Izin Tinggal Tetap (KITAP)", 1, "Khusus WNA, sebagai pengganti KTP") ] },
+      { code: "-", text: "Wajib Pajak Badan (Badan Hukum / Yayasan)", kids: [ L("Perizinan Berusaha (NIB)"), L("NPWP Badan"), L("KTP pengurus Badan"), L("Akta pendirian / perubahan") ] }
+    ]};
+  }
+  function milikAll(n) {
+    var kids = [
+      L("Fotokopi sertipikat tanah", n.opt, "Jika sudah bersertipikat"),
+      L("Fotokopi surat kavling / girik / dokumen sejenis lainnya", n.opt, "Jika belum bersertipikat atau sertipikat sudah mati (boleh sertipikat yang sudah habis masa berlakunya)"),
+      L("Surat Pernyataan Penguasaan Fisik", n.opt, "Jika belum bersertipikat / sertipikat mati. Lampiran II SK: bermaterai Rp10.000, saksi Ketua RT dan Ketua RW")
+    ];
+    if (n.lurah) kids.push(L("Surat Keterangan Lurah (PM.1)", 0, "Jika belum bersertipikat / sertipikat mati"));
+    return { code: "-", text: "Bukti kepemilikan tanah:", short: "Bukti kepemilikan tanah", kids: kids };
+  }
+  function expandK(nodes, st) {
+    return nodes.map(function (n) {
+      if (n.ident) return master ? identAll(n) : realIdent(n, statusWp);
+      if (n.milik) return master ? milikAll(n) : (st ? realMilik(n, st) : null);
+      return n;
+    }).filter(Boolean);
+  }
   function needsStatus(ts) { return ts.some(function (k) { return KEPKA[k].data.some(function (n) { return n.milik; }); }); }
   var STATUS_LBL = { sert: "sudah bersertipikat", belum: "belum bersertipikat", mati: "sertipikat sudah mati" };
   var K_MOHON = L("Surat permohonan"), K_KUASA = L("Surat kuasa bermaterai & KTP penerima kuasa", 0, "Jika dikuasakan"),
@@ -701,13 +729,14 @@ aside.panel { position: sticky; top: 16px; display: grid; }
   }
   var statusPbb = "", manualPbb = false, baseTs = [];
   function effTypes() { return manualPbb ? baseTs : matchTypes($("jenis").value); }
-  function curKey() { var ts = effTypes(); return ts.length ? ts.join("") + "|" + (needsStatus(ts) ? statusPbb : "-") + "|" + statusWp : ""; }
+  function curKey() { var ts = effTypes(); return ts.length ? ts.join("") + "|" + (needsStatus(ts) ? statusPbb : "-") + "|" + statusWp : "none"; }
   function applyJenis(ask) {
     var ts = effTypes(), key = curKey();
-    if (!ts.length || autoKey.PBB === key) return true;
+    if (autoKey.PBB === key) return true;
     if (edited.PBB && ask && !window.confirm("Daftar PBB yang sudah Anda ubah akan diganti sesuai SK 458/2024. Lanjutkan?")) return false;
     var seen = {}, nodes = [];
-    ts.forEach(function (k) {
+    master = !ts.length;
+    (ts.length ? ts : Object.keys(KEPKA)).forEach(function (k) {
       flatten(expandK(KEPKA[k].data, statusPbb), 0, []).forEach(function (r) {
         var kk = (r.head ? "h" : "i") + r.text;
         if (seen[kk]) { if (!r.head && !r.opt) seen[kk].opt = false; return; }
@@ -716,7 +745,8 @@ aside.panel { position: sticky; top: 16px; display: grid; }
     });
     for (var mi = 0; mi < 3; mi++) nodes.push({ head: false, text: "", note: "", opt: false, atau: false, manual: true, short: "", lvl: 0 });
     var ns = new Set();
-    nodes.forEach(function (r, i) { r.id = "k" + i; if (!r.head && !r.opt && !r.manual) ns.add(r.id); });
+    nodes.forEach(function (r, i) { r.id = "k" + i; if (!r.head && !r.opt && !r.manual && ts.length) ns.add(r.id); });
+    master = false;
     baseTs = ts.slice(); lists.PBB = nodes; sets.PBB = ns; delete edited.PBB; delete typedBl.PBB; autoKey.PBB = key;
     if (cur === "PBB") { checked = ns; renderList(); update(); }
     return true;
@@ -724,14 +754,16 @@ aside.panel { position: sticky; top: 16px; display: grid; }
   function syncPbbUi(code) {
     var isP = code === "PBB", sel = $("jenisPbb"), ts = effTypes(), need = isP && needsStatus(ts);
     $("jenis").hidden = isP && !manualPbb; sel.hidden = !isP;
-    if (!sel.options.length) Object.keys(KEPKA).forEach(function (k) { var o = document.createElement("option"); o.value = k; o.textContent = KEPKA[k].nama; sel.appendChild(o); });
+    if (!sel.options.length) { var o0 = document.createElement("option"); o0.value = ""; o0.textContent = "— Pilih jenis permohonan —"; sel.appendChild(o0); }
+    if (sel.options.length === 1) Object.keys(KEPKA).forEach(function (k) { var o = document.createElement("option"); o.value = k; o.textContent = KEPKA[k].nama; sel.appendChild(o); });
     if (!sel.querySelector("[value=__manual]")) { var om = document.createElement("option"); om.value = "__manual"; om.textContent = "Ketik manual…"; sel.appendChild(om); }
-    if (isP) sel.value = manualPbb ? "__manual" : (ts.length ? ts[0] : sel.value);
-    $("wpWrap").hidden = !(isP && ts.length);
+    if (isP) sel.value = manualPbb ? "__manual" : (ts.length ? ts[0] : "");
+    $("wpWrap").hidden = !isP;
     $("jenisWp").value = statusWp;
-    $("statusWrap").hidden = !need;
+    $("wpHint").hidden = !(isP && ts.length && !statusWp);
+    $("statusWrap").hidden = !isP;
     $("statusHint").hidden = !(need && !statusPbb);
-    Array.prototype.forEach.call($("seg").children, function (b) { b.setAttribute("aria-pressed", b.dataset.s === statusPbb ? "true" : "false"); });
+    $("statusTanah").value = statusPbb;
   }
   $("jenisPbb").addEventListener("change", function () {
     var v = $("jenisPbb").value;
@@ -741,20 +773,19 @@ aside.panel { position: sticky; top: 16px; display: grid; }
     }
     var prev = $("jenis").value, wasManual = manualPbb;
     manualPbb = false;
-    $("jenis").value = KEPKA[v].nama;
+    $("jenis").value = v ? KEPKA[v].nama : "";
     if (applyJenis(true) === false) { $("jenis").value = prev; manualPbb = wasManual; }
     update();
   });
   $("jenisWp").addEventListener("change", function () {
     var oldW = statusWp, oldKey = autoKey.PBB;
-    statusWp = $("jenisWp").value === "badan" ? "badan" : "pribadi"; autoKey.PBB = "";
+    statusWp = $("jenisWp").value === "badan" ? "badan" : ($("jenisWp").value === "pribadi" ? "pribadi" : ""); autoKey.PBB = "";
     if (applyJenis(true) === false) { statusWp = oldW; autoKey.PBB = oldKey; }
     update();
   });
-  $("seg").addEventListener("click", function (e) {
-    var b = e.target.closest("button"); if (!b) return;
+  $("statusTanah").addEventListener("change", function () {
     var oldS = statusPbb, oldKey = autoKey.PBB;
-    statusPbb = b.dataset.s; autoKey.PBB = "";
+    statusPbb = $("statusTanah").value; autoKey.PBB = "";
     if (applyJenis(true) === false) { statusPbb = oldS; autoKey.PBB = oldKey; }
     update();
   });
@@ -762,7 +793,7 @@ aside.panel { position: sticky; top: 16px; display: grid; }
     if (cur === "PBB") {
       var ts = effTypes();
       if (!ts.length || autoKey.PBB !== curKey()) return "";
-      return LAW_PBB + ", Lampiran I huruf " + ts.join(" dan ") + " (" + ts.map(function (k) { return KEPKA[k].nama; }).join(" dan ") + ")" + "; Wajib Pajak: " + WP_LBL[statusWp] + (needsStatus(ts) && statusPbb ? "; status tanah: " + STATUS_LBL[statusPbb] : "") + (edited.PBB ? ". Daftar telah disesuaikan petugas" : "");
+      return LAW_PBB + ", Lampiran I huruf " + ts.join(" dan ") + " (" + ts.map(function (k) { return KEPKA[k].nama; }).join(" dan ") + ")" + (statusWp ? "; Wajib Pajak: " + WP_LBL[statusWp] : "") + (needsStatus(ts) && statusPbb ? "; status tanah: " + STATUS_LBL[statusPbb] : "") + (edited.PBB ? ". Daftar telah disesuaikan petugas" : "");
     }
     return TYPES[cur].law || "";
   }
@@ -778,7 +809,8 @@ aside.panel { position: sticky; top: 16px; display: grid; }
     checked = sets[code];
     fillOptions(code);
     if (code === "PBB") {
-      if (!manualPbb && !matchTypes($("jenis").value).length) $("jenis").value = "Balik nama / mutasi";
+      if (!manualPbb && !$("jenis").value.trim() && baseTs.length) $("jenis").value = baseTs.map(function (k) { return KEPKA[k].nama; }).join(" & ");
+      if (!manualPbb && !keepEmpty && !matchTypes($("jenis").value).length) $("jenis").value = "Balik nama / mutasi";
       applyJenis(false);
     } else if (manualPbb || LABELS.map(function (n) { return n.toLowerCase(); }).indexOf($("jenis").value.trim().toLowerCase()) >= 0) {
       $("jenis").value = "";
@@ -830,7 +862,7 @@ aside.panel { position: sticky; top: 16px; display: grid; }
     t.push(TITLE);
     if (nameVal()) t.push("Pemohon: " + nameVal());
     if (jenisVal()) t.push("Jenis permohonan: " + jenisVal());
-    if (cur === "PBB" && effTypes().length) t.push("Jenis Wajib Pajak: " + WP_LBL[statusWp]);
+    if (cur === "PBB" && effTypes().length && statusWp) t.push("Jenis Wajib Pajak: " + WP_LBL[statusWp]);
     if (lawText()) t.push("Dasar hukum: " + lawText());
     if (isDraft()) t.push("(Draf persyaratan, belum resmi)");
     t.push("Tanggal: " + dateStr());
@@ -846,7 +878,7 @@ aside.panel { position: sticky; top: 16px; display: grid; }
       Object.keys(sets).forEach(function (k) { c[k] = Array.from(sets[k]); });
       var l = {};
       Object.keys(TYPES).forEach(function (k) { if (edited[k] || typedBl[k]) l[k] = rowsOf(k); });
-      localStorage.setItem(KEY, JSON.stringify({ t: cur, c: c, l: l, e: edited, n: $("nama").value, j: $("jenis").value, s: statusPbb, w: statusWp, m: manualPbb ? 1 : 0, b: baseTs.join("") }));
+      localStorage.setItem(KEY, JSON.stringify({ t: cur, c: c, l: l, e: edited, n: $("nama").value, j: $("jenis").value, s: statusPbb, w: statusWp, k: keepEmpty ? 1 : 0, m: manualPbb ? 1 : 0, b: baseTs.join("") }));
     } catch (e) {}
   }
 
@@ -953,7 +985,7 @@ aside.panel { position: sticky; top: 16px; display: grid; }
     if (jenisVal()) {
       wrap(g, "Jenis permohonan: " + jenisVal(), W - 2 * M).forEach(function (ln) { g.fillText(ln, M, y); y += 40; });
     }
-    if (cur === "PBB" && effTypes().length) { g.fillText("Jenis Wajib Pajak: " + WP_LBL[statusWp], M, y); y += 40; }
+    if (cur === "PBB" && effTypes().length && statusWp) { g.fillText("Jenis Wajib Pajak: " + WP_LBL[statusWp], M, y); y += 40; }
     g.fillText("Tanggal: " + dateStr(), M, y); y += 36;
     if (lawText()) {
       g.fillStyle = "#107a55"; g.font = "500 23px " + FF;
@@ -1134,6 +1166,14 @@ aside.panel { position: sticky; top: 16px; display: grid; }
     }
     clearTimeout(resetTimer); resetTimer = null; b.textContent = "Clear Ceklist";
     checked.clear();
+    if (cur === "PBB") {
+      /* kosongkan semua dropdown PBB: jenis permohonan, jenis Wajib Pajak, status tanah */
+      statusPbb = ""; statusWp = ""; manualPbb = false; keepEmpty = true;
+      $("jenis").value = ""; $("jenis").placeholder = "Pilih atau ketik jenis permohonan";
+      baseTs = []; autoKey.PBB = "";
+      if (!edited.PBB) applyJenis(false);
+      syncPbbUi("PBB"); renderList();
+    }
     listEl.querySelectorAll("input[type=checkbox]").forEach(function (i) { i.checked = false; });
     say(""); update();
   });
@@ -1158,7 +1198,8 @@ aside.panel { position: sticky; top: 16px; display: grid; }
       if (saved.n) $("nama").value = saved.n;
       if (saved.j) $("jenis").value = saved.j;
       if (saved.s) statusPbb = saved.s;
-      if (saved.w === "badan" || saved.w === "pribadi") statusWp = saved.w;
+      if (saved.w === "badan" || saved.w === "pribadi" || saved.w === "") statusWp = saved.w;
+      if (saved.k) keepEmpty = true;
       if (saved.m) manualPbb = true;
       if (saved.b) baseTs = saved.b.split("");
       if (saved.t && TYPES[saved.t]) cur = saved.t;
