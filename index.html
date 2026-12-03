@@ -61,11 +61,11 @@ h1 { margin: 0; font-size: clamp(1.5rem, 4.2vw, 2.1rem); line-height: 1.15; font
 
 .who { display: grid; gap: 6px; padding: 14px 16px; border-bottom: 1px solid var(--line); }
 .who label { font-size: 12px; font-weight: 600; color: var(--muted); letter-spacing: .02em; }
-.who input {
+.who input, .who select {
   font: inherit; color: var(--ink); background: var(--bg); border: 1px solid var(--line);
   border-radius: 8px; padding: 10px 12px; width: 100%; min-width: 0;
 }
-.who input:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
+.who input:focus-visible, .who select:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
 
 .colhead { display: grid; grid-template-columns: 3.4rem minmax(0, 1fr) 3rem; padding: 8px 0; background: var(--head-bg);
   border-bottom: 1px solid var(--line); font-size: 11px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
@@ -163,6 +163,11 @@ aside.panel { position: sticky; top: 16px; display: grid; }
   .page { padding-bottom: 96px; }
   .out { max-height: none; }
 }
+.dasar { margin: 10px 0 0; padding: 9px 12px; border-radius: 10px; background: #e6f4ee; color: #0b5c40; font-size: 13px; line-height: 1.45; }
+.dasar small { display: block; margin-top: 3px; opacity: .85; }
+.seg { display: flex; flex-wrap: wrap; gap: 8px; }
+.seg button { font: inherit; font-weight: 600; font-size: 14px; min-height: 42px; padding: 8px 14px; border-radius: 10px; border: 1px solid var(--line); background: var(--surface); color: var(--ink); cursor: pointer; text-align: left; }
+.seg button[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
 </style>
 
@@ -175,6 +180,7 @@ aside.panel { position: sticky; top: 16px; display: grid; }
 
   <nav class="types" id="types" aria-label="Pilih jenis pajak"></nav>
   <p class="fullname" id="fullname"></p>
+  <p class="dasar" id="dasarnote" hidden></p>
   <p class="draftnote" id="draftnote" hidden>Daftar persyaratan jenis pajak ini masih draf umum dan belum resmi. Sesuaikan dengan ketentuan daerah sebelum dipakai untuk melayani wajib pajak.</p>
 
   <div class="layout">
@@ -193,6 +199,23 @@ aside.panel { position: sticky; top: 16px; display: grid; }
             <option value="Penggabungan objek pajak"></option>
             <option value="Pembetulan data objek pajak"></option>
           </datalist>
+          <select id="jenisPbb" hidden aria-label="Jenis permohonan PBB"></select>
+          <div id="wpWrap" hidden>
+            <label for="jenisWp" style="display:block;margin:6px 0">Jenis Wajib Pajak</label>
+            <select id="jenisWp" aria-label="Jenis Wajib Pajak">
+              <option value="pribadi">Perorangan</option>
+              <option value="badan">Badan Hukum / Yayasan</option>
+            </select>
+          </div>
+          <div id="statusWrap" hidden>
+            <label style="display:block;margin:6px 0">Status tanah (ditanyakan lebih dulu)</label>
+            <div class="seg" id="seg">
+              <button type="button" data-s="sert" aria-pressed="false">Sudah bersertifikat</button>
+              <button type="button" data-s="belum" aria-pressed="false">Belum bersertifikat</button>
+              <button type="button" data-s="mati" aria-pressed="false">Sertifikat sudah mati (habis masa berlaku)</button>
+            </div>
+            <p class="draftnote" id="statusHint" hidden style="margin:8px 0 0">Pilih status tanah dulu agar persyaratan bukti kepemilikan tanah muncul.</p>
+          </div>
         </div>
         <div class="editbar" id="editbar" hidden>
           <button class="sbtn primary" id="editDone" type="button">Selesai mengubah</button>
@@ -222,6 +245,7 @@ aside.panel { position: sticky; top: 16px; display: grid; }
         <div class="count"><b id="n">0</b> dicentang</div>
       </div>
       <ol class="out" id="out" aria-live="polite"></ol>
+      <div class="dasar" id="dasarout" hidden style="margin: 0 16px 12px"></div>
       <div class="actions">
         <button class="btn primary" id="png" type="button">Screenshot Persyaratan</button>
         <button class="btn primary" id="pdf" type="button">Simpan ke PDF</button>
@@ -537,7 +561,8 @@ aside.panel { position: sticky; top: 16px; display: grid; }
   }
   function restoreDefault() {
     delete lists[cur]; delete edited[cur]; delete typedBl[cur]; delete defaults[cur];
-    renderList(); update();
+    if (cur === "PBB") { autoKey.PBB = ""; applyJenis(false); }
+    checked = sets[cur] || checked; renderList(); update();
     say("Daftar dikembalikan ke isi awal.");
   }
   function twoStep(btn, label, run) {
@@ -569,10 +594,156 @@ aside.panel { position: sticky; top: 16px; display: grid; }
   twoStep($("blankAll"), "Kosongkan daftar", blankAll);
   twoStep($("restore"), "Kembalikan daftar awal", restoreDefault);
 
+
+  /* ---------- Dasar hukum PBB: SK Kepala Bapenda DKI No. 458 Tahun 2024 (Lampiran I) ---------- */
+  var LAW_PBB = "Keputusan Kepala Badan Pendapatan Daerah Provinsi DKI Jakarta No. 458 Tahun 2024 tentang Persyaratan Administrasi Pelayanan PBB-P2";
+  var LAW_NOTE = "Layanan daring (pajakonline.jakarta.go.id): berkas boleh berupa dokumen elektronik atau hasil pindai.";
+  function L(t, o, n, atau) { return { code: "-", text: t, opt: !!o, note: n || "", atau: !!atau }; }
+  function id458(f) { return { ident: 1, full: !!f }; }
+  /* Identitas (SK 458/2024): Orang Pribadi = KTP / KITAP (WNA); Badan = NIB, NPWP Badan, KTP pengurus, akta pendirian/perubahan */
+  function realIdent(n, wp) {
+    var t = n.full ? "Fotokopi identitas berupa:" : "Identitas berupa:";
+    if (wp === "badan") return { code: "-", text: t, short: "Identitas", kids: [
+      { code: "-", text: "Wajib Pajak Badan (Badan Hukum / Yayasan)", kids: [ L("Perizinan Berusaha (NIB)"), L("NPWP Badan"), L("KTP pengurus Badan"), L("Akta pendirian / perubahan") ] }
+    ]};
+    return { code: "-", text: t, short: "Identitas", kids: [
+      { code: "-", text: "Wajib Pajak Orang Pribadi (Perorangan)", kids: [ L("KTP"), L("Kartu Izin Tinggal Tetap (KITAP)", 1, "Khusus WNA, sebagai pengganti KTP") ] }
+    ]};
+  }
+  var statusWp = "pribadi", WP_LBL = { pribadi: "Perorangan", badan: "Badan Hukum / Yayasan" };
+  function milik458(lurah, opt) { return { milik: 1, lurah: lurah, opt: opt }; }
+  function realMilik(n, st) {
+    var opt = n.opt;
+    if (st === "sert") return { code: "-", text: "Bukti kepemilikan tanah (sudah bersertipikat):", short: "Bukti kepemilikan tanah", kids: [ L("Fotokopi sertipikat tanah", opt) ] };
+    var kids = [
+      st === "mati" ? L("Fotokopi sertipikat tanah yang sudah habis masa berlakunya", opt, "Menurut SK: atau surat kavling / girik / dokumen sejenis lainnya")
+                    : L("Fotokopi surat kavling / girik / dokumen sejenis lainnya", opt, "Menurut SK: atau sertipikat tanah yang sudah habis masa berlakunya"),
+      L("Surat Pernyataan Penguasaan Fisik", opt, "Lampiran II SK: bermaterai Rp10.000, saksi Ketua RT dan Ketua RW")
+    ];
+    if (n.lurah) kids.push(L("Surat Keterangan Lurah (PM.1)"));
+    return { code: "-", text: st === "mati" ? "Bukti kepemilikan tanah (sertipikat sudah mati):" : "Bukti kepemilikan tanah (belum bersertipikat):", short: "Bukti kepemilikan tanah", kids: kids };
+  }
+  function expandK(nodes, st) { return nodes.map(function (n) { return n.ident ? realIdent(n, statusWp) : (n.milik ? (st ? realMilik(n, st) : null) : n); }).filter(Boolean); }
+  function needsStatus(ts) { return ts.some(function (k) { return KEPKA[k].data.some(function (n) { return n.milik; }); }); }
+  var STATUS_LBL = { sert: "sudah bersertipikat", belum: "belum bersertipikat", mati: "sertipikat sudah mati" };
+  var K_MOHON = L("Surat permohonan"), K_KUASA = L("Surat kuasa bermaterai & KTP penerima kuasa", 0, "Jika dikuasakan"),
+    K_SPOP = L("SPOP / LSPOP diisi dengan benar, jelas, lengkap, dan ditandatangani"), K_SPPT = L("Hasil cetak SPPT PBB-P2"),
+    K_FOTO = L("Foto objek pajak"), K_GS = L("Gambar situasi"),
+    K_IMB = L("Fotokopi Izin Mendirikan Bangunan (IMB)", 1, "", 1), K_PBG = L("Fotokopi Persetujuan Bangunan Gedung (PBG)", 1),
+    K_SSPD = L("SSPD BPHTB", 0, "Jika tanah/bangunan yang dimohon adalah objek BPHTB"),
+    K_LUNAS = L("Lunas PBB-P2 untuk 5 tahun pajak terakhir", 0, "Kecuali tahun pajak yang dimohonkan. Bila dimiliki/dikuasai kurang dari 5 tahun: lunas sejak tahun dimiliki/dikuasai/dimanfaatkan"),
+    K_LUNASD = L("Lunas PBB-P2 tanah induk untuk 5 tahun pajak terakhir", 0, "Kecuali tahun pajak yang dimohonkan dan objek yang memenuhi Keputusan Kepala Dinas Pelayanan Pajak No. 1223 Tahun 2015. Bila dimiliki kurang dari 5 tahun: lunas sejak tahun dimiliki");
+  function K_PER(o) { return L("Fotokopi bukti peralihan / pengoperan hak", o, "Misal: Akta Jual Beli (AJB), Akta Hibah, Akta Waris, Risalah Lelang, dst."); }
+  var KEPKA = {
+    A: { nama: "Pendaftaran objek baru", data: [ K_MOHON, id458(), K_KUASA, K_SPOP, milik458(1), K_PER(), K_IMB, K_PBG, K_FOTO, K_GS ] },
+    B: { nama: "Pembetulan", data: [ K_MOHON, id458(), K_KUASA, K_SPOP, K_SPPT, milik458(0, 1), K_PER(1), K_IMB, K_PBG, K_FOTO, K_LUNAS ] },
+    C: { nama: "Pembatalan", data: [ K_MOHON, id458(), K_KUASA, L("SPOP diisi dengan benar, jelas, lengkap, dan ditandatangani"), K_SPPT, L("Dokumen / bukti yang mendukung permohonan pembatalan") ] },
+    D: { nama: "Pemecahan SPPT (selain objek rumah susun)", data: [ K_MOHON, id458(), K_KUASA, K_SPOP, K_SPPT, milik458(1), K_PER(), K_IMB, K_PBG, K_FOTO, K_GS, K_LUNASD, K_SSPD ] },
+    E: { nama: "Balik nama / mutasi", data: [ K_MOHON, id458(), K_KUASA, K_SPOP, K_SPPT, milik458(0), K_PER(), K_IMB, K_PBG, K_FOTO, K_LUNAS, K_SSPD ] },
+    F: { nama: "Surat Keterangan NJOP PBB-P2", data: [ K_MOHON, id458(1), K_KUASA, L("Hasil cetak SPPT PBB-P2 tahun sebelumnya", 0, "Kecuali objek yang tidak diterbitkan SPPT PBB-P2") ] }
+  };
+  var ALIAS = [ [/baru|pendaftaran/i, "A"], [/pembetulan|koreksi/i, "B"], [/pembatalan|batal/i, "C"], [/pemecahan|pecah/i, "D"], [/balik\s*nama|mutasi/i, "E"], [/njop|keterangan/i, "F"] ];
+  var LABELS = Object.keys(KEPKA).map(function (k) { return KEPKA[k].nama; });
+  var ORIG_OPTS = $("jenisList").innerHTML, autoKey = {};
+  function matchTypes(v) {
+    var out = [];
+    String(v).split(/\s*(?:&|\+|,|;|\/|\bdan\b)\s*/i).forEach(function (part) {
+      for (var i = 0; i < ALIAS.length; i++) {
+        if (ALIAS[i][0].test(part)) { if (out.indexOf(ALIAS[i][1]) < 0) out.push(ALIAS[i][1]); break; }
+      }
+    });
+    return out;
+  }
+  function fillOptions(code) {
+    var dl = $("jenisList");
+    if (code !== "PBB") { dl.innerHTML = ORIG_OPTS; return; }
+    dl.textContent = "";
+    LABELS.forEach(function (n) { var o = document.createElement("option"); o.value = n; dl.appendChild(o); });
+  }
+  var statusPbb = "", manualPbb = false, baseTs = [];
+  function effTypes() { return manualPbb ? baseTs : matchTypes($("jenis").value); }
+  function curKey() { var ts = effTypes(); return ts.length ? ts.join("") + "|" + (needsStatus(ts) ? statusPbb : "-") + "|" + statusWp : ""; }
+  function applyJenis(ask) {
+    var ts = effTypes(), key = curKey();
+    if (!ts.length || autoKey.PBB === key) return true;
+    if (edited.PBB && ask && !window.confirm("Daftar PBB yang sudah Anda ubah akan diganti sesuai SK 458/2024. Lanjutkan?")) return false;
+    var seen = {}, nodes = [];
+    ts.forEach(function (k) {
+      flatten(expandK(KEPKA[k].data, statusPbb), 0, []).forEach(function (r) {
+        var kk = (r.head ? "h" : "i") + r.text;
+        if (seen[kk]) { if (!r.head && !r.opt) seen[kk].opt = false; return; }
+        seen[kk] = r; nodes.push(r);
+      });
+    });
+    var ns = new Set();
+    nodes.forEach(function (r, i) { r.id = "k" + i; if (!r.head && !r.opt && !r.manual) ns.add(r.id); });
+    baseTs = ts.slice(); lists.PBB = nodes; sets.PBB = ns; delete edited.PBB; delete typedBl.PBB; autoKey.PBB = key;
+    if (cur === "PBB") { checked = ns; renderList(); update(); }
+    return true;
+  }
+  function syncPbbUi(code) {
+    var isP = code === "PBB", sel = $("jenisPbb"), ts = effTypes(), need = isP && needsStatus(ts);
+    $("jenis").hidden = isP && !manualPbb; sel.hidden = !isP;
+    if (!sel.options.length) Object.keys(KEPKA).forEach(function (k) { var o = document.createElement("option"); o.value = k; o.textContent = KEPKA[k].nama; sel.appendChild(o); });
+    if (!sel.querySelector("[value=__manual]")) { var om = document.createElement("option"); om.value = "__manual"; om.textContent = "Ketik manual…"; sel.appendChild(om); }
+    if (isP) sel.value = manualPbb ? "__manual" : (ts.length ? ts[0] : sel.value);
+    $("wpWrap").hidden = !(isP && ts.length);
+    $("jenisWp").value = statusWp;
+    $("statusWrap").hidden = !need;
+    $("statusHint").hidden = !(need && !statusPbb);
+    Array.prototype.forEach.call($("seg").children, function (b) { b.setAttribute("aria-pressed", b.dataset.s === statusPbb ? "true" : "false"); });
+  }
+  $("jenisPbb").addEventListener("change", function () {
+    var v = $("jenisPbb").value;
+    if (v === "__manual") {
+      manualPbb = true; $("jenis").value = ""; $("jenis").placeholder = "Ketik jenis permohonan";
+      syncPbbUi("PBB"); $("jenis").focus(); update(); return;
+    }
+    var prev = $("jenis").value, wasManual = manualPbb;
+    manualPbb = false;
+    $("jenis").value = KEPKA[v].nama;
+    if (applyJenis(true) === false) { $("jenis").value = prev; manualPbb = wasManual; }
+    update();
+  });
+  $("jenisWp").addEventListener("change", function () {
+    var oldW = statusWp, oldKey = autoKey.PBB;
+    statusWp = $("jenisWp").value === "badan" ? "badan" : "pribadi"; autoKey.PBB = "";
+    if (applyJenis(true) === false) { statusWp = oldW; autoKey.PBB = oldKey; }
+    update();
+  });
+  $("seg").addEventListener("click", function (e) {
+    var b = e.target.closest("button"); if (!b) return;
+    var oldS = statusPbb, oldKey = autoKey.PBB;
+    statusPbb = b.dataset.s; autoKey.PBB = "";
+    if (applyJenis(true) === false) { statusPbb = oldS; autoKey.PBB = oldKey; }
+    update();
+  });
+  function lawText() {
+    if (cur === "PBB") {
+      var ts = effTypes();
+      if (!ts.length || autoKey.PBB !== curKey()) return "";
+      return LAW_PBB + ", Lampiran I huruf " + ts.join(" dan ") + " (" + ts.map(function (k) { return KEPKA[k].nama; }).join(" dan ") + ")" + "; Wajib Pajak: " + WP_LBL[statusWp] + (needsStatus(ts) && statusPbb ? "; status tanah: " + STATUS_LBL[statusPbb] : "") + (edited.PBB ? ". Daftar telah disesuaikan petugas" : "");
+    }
+    return TYPES[cur].law || "";
+  }
+  $("jenis").addEventListener("change", function () { if (cur === "PBB" && !manualPbb) applyJenis(true); });
+  $("jenis").addEventListener("input", function () {
+    if (cur === "PBB" && !manualPbb && LABELS.map(function (n) { return n.toLowerCase(); }).indexOf($("jenis").value.trim().toLowerCase()) >= 0) applyJenis(true);
+  });
+
   var TITLE_BASE = "Ceklist Persyaratan ";
   function setType(code) {
     cur = code;
     if (!sets[code]) sets[code] = new Set();
+    checked = sets[code];
+    fillOptions(code);
+    if (code === "PBB") {
+      if (!manualPbb && !matchTypes($("jenis").value).length) $("jenis").value = "Balik nama / mutasi";
+      applyJenis(false);
+    } else if (manualPbb || LABELS.map(function (n) { return n.toLowerCase(); }).indexOf($("jenis").value.trim().toLowerCase()) >= 0) {
+      $("jenis").value = "";
+    }
+    syncPbbUi(code);
     checked = sets[code];
     TITLE = TITLE_BASE + code;
     renderList();
@@ -596,7 +767,7 @@ aside.panel { position: sticky; top: 16px; display: grid; }
   function items() { return leaves.filter(function (l) { return checked.has(l.id); }); }
   function nameVal() { return $("nama").value.trim(); }
   function jenisVal() { return $("jenis").value.trim(); }
-  var JUDUL_JENIS = { "mutasi / balik nama": "Balik Nama / Mutasi" };
+  var JUDUL_JENIS = { "mutasi / balik nama": "Balik Nama / Mutasi", "balik nama / mutasi": "Balik Nama / Mutasi" };
   function judulHasil() {
     var j = jenisVal();
     if (!j) return "Persyaratan";
@@ -619,6 +790,8 @@ aside.panel { position: sticky; top: 16px; display: grid; }
     t.push(TITLE);
     if (nameVal()) t.push("Pemohon: " + nameVal());
     if (jenisVal()) t.push("Jenis permohonan: " + jenisVal());
+    if (cur === "PBB" && effTypes().length) t.push("Jenis Wajib Pajak: " + WP_LBL[statusWp]);
+    if (lawText()) t.push("Dasar hukum: " + lawText());
     if (isDraft()) t.push("(Draf persyaratan, belum resmi)");
     t.push("Tanggal: " + dateStr());
     t.push("");
@@ -633,7 +806,7 @@ aside.panel { position: sticky; top: 16px; display: grid; }
       Object.keys(sets).forEach(function (k) { c[k] = Array.from(sets[k]); });
       var l = {};
       Object.keys(TYPES).forEach(function (k) { if (edited[k] || typedBl[k]) l[k] = rowsOf(k); });
-      localStorage.setItem(KEY, JSON.stringify({ t: cur, c: c, l: l, e: edited, n: $("nama").value, j: $("jenis").value }));
+      localStorage.setItem(KEY, JSON.stringify({ t: cur, c: c, l: l, e: edited, n: $("nama").value, j: $("jenis").value, s: statusPbb, w: statusWp, m: manualPbb ? 1 : 0, b: baseTs.join("") }));
     } catch (e) {}
   }
 
@@ -642,6 +815,12 @@ aside.panel { position: sticky; top: 16px; display: grid; }
     $("n").textContent = its.length;
     $("n2").textContent = its.length;
     $("hasilJudul").textContent = judulHasil();
+    syncPbbUi(cur);
+    var lw = lawText();
+    $("dasarnote").hidden = !lw; $("dasarout").hidden = !lw;
+    $("dasarnote").textContent = lw ? "Daftar mengikuti " + lw + "." : "";
+    $("dasarout").textContent = lw ? "Dasar hukum: " + lw + "." : "";
+    if (lw && cur === "PBB") { var sm = document.createElement("small"); sm.textContent = LAW_NOTE; $("dasarnote").appendChild(sm); }
     $("draftnote").hidden = !isDraft();
     listEl.querySelectorAll(".row.item").forEach(function (r) {
       r.classList.toggle("on", checked.has(r.dataset.id));
@@ -734,7 +913,13 @@ aside.panel { position: sticky; top: 16px; display: grid; }
     if (jenisVal()) {
       wrap(g, "Jenis permohonan: " + jenisVal(), W - 2 * M).forEach(function (ln) { g.fillText(ln, M, y); y += 40; });
     }
+    if (cur === "PBB" && effTypes().length) { g.fillText("Jenis Wajib Pajak: " + WP_LBL[statusWp], M, y); y += 40; }
     g.fillText("Tanggal: " + dateStr(), M, y); y += 36;
+    if (lawText()) {
+      g.fillStyle = "#107a55"; g.font = "500 23px " + FF;
+      wrap(g, "Dasar hukum: " + lawText(), W - 2 * M).forEach(function (ln) { g.fillText(ln, M, y); y += 32; });
+      y += 4; g.fillStyle = "#3c4b58"; g.font = "500 28px " + FF;
+    }
     if (isDraft()) {
       g.fillStyle = "#8a4a07"; g.font = "italic 400 23px " + FF;
       g.fillText("Draf persyaratan, belum resmi", M, y); y += 34;
@@ -932,9 +1117,14 @@ aside.panel { position: sticky; top: 16px; display: grid; }
       });
       if (saved.n) $("nama").value = saved.n;
       if (saved.j) $("jenis").value = saved.j;
+      if (saved.s) statusPbb = saved.s;
+      if (saved.w === "badan" || saved.w === "pribadi") statusWp = saved.w;
+      if (saved.m) manualPbb = true;
+      if (saved.b) baseTs = saved.b.split("");
       if (saved.t && TYPES[saved.t]) cur = saved.t;
     }
   } catch (e) {}
+  if (lists.PBB) autoKey.PBB = curKey(); else applyJenis(false);
   setType(cur);
 
   getDl().then(function (d) {
