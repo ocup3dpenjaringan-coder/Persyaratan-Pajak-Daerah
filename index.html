@@ -236,7 +236,7 @@ aside.panel { position: sticky; top: 16px; display: grid; }
       <div class="legend">
         <span>Baris oranye bersifat opsional. Baris titik-titik bisa langsung diketik.</span>
         <span class="lbtns">
-          <button class="reset" id="editToggle" type="button" aria-pressed="false">Ubah daftar</button>
+          <button class="reset" id="editToggle" type="button" aria-pressed="false">Ubah daftar (admin)</button>
         </span>
       </div>
     </section>
@@ -260,6 +260,19 @@ aside.panel { position: sticky; top: 16px; display: grid; }
     </aside>
   </div>
 </main>
+
+<dialog id="adminDlg" style="border:1px solid var(--line);border-radius:14px;padding:18px;max-width:320px;width:calc(100% - 32px);background:var(--surface);color:var(--ink)">
+  <form method="dialog" id="adminForm" style="display:grid;gap:10px">
+    <strong>Khusus admin</strong>
+    <label for="adminPin" style="font-size:13px;color:var(--muted)">Masukkan PIN admin untuk mengubah daftar persyaratan</label>
+    <input id="adminPin" type="password" autocomplete="off" inputmode="text" style="font:inherit;min-height:44px;padding:8px 12px;border-radius:10px;border:1.5px solid var(--line);background:var(--surface);color:var(--ink)">
+    <small id="adminErr" style="color:#b3261e" hidden>PIN salah.</small>
+    <div style="display:flex;gap:8px;justify-content:flex-end">
+      <button class="sbtn" id="adminCancel" type="button">Batal</button>
+      <button class="sbtn primary" id="adminOk" type="submit">Masuk</button>
+    </div>
+  </form>
+</dialog>
 
 <div class="bar">
   <span class="count"><b id="n2">0</b> berkas dicentang</span>
@@ -584,11 +597,35 @@ aside.panel { position: sticky; top: 16px; display: grid; }
     $("editbar").hidden = !on;
     $("addbar").hidden = !on;
     $("listcard").classList.toggle("editing", on);
-    $("editToggle").textContent = on ? "Selesai mengubah" : "Ubah daftar";
+    $("editToggle").textContent = on ? "Selesai mengubah" : "Ubah daftar (admin)";
     $("editToggle").setAttribute("aria-pressed", on ? "true" : "false");
     renderList(); update();
   }
-  $("editToggle").addEventListener("click", function () { setEditing(!editing); });
+  /* ---------- Akses admin: hanya admin yang dapat mengubah daftar ---------- */
+  /* Ganti PIN: ubah ADMIN_HASH dengan hasil adminHash("PIN baru") dari konsol browser. PIN diatur oleh admin */
+  var ADMIN_HASH = "moceu28ab2";
+  function adminHash(p) {
+    var s = "ceklist-admin|" + p, h1 = 0xdeadbeef, h2 = 0x41c6ce57;
+    for (var i = 0, ch; i < s.length; i++) { ch = s.charCodeAt(i); h1 = Math.imul(h1 ^ ch, 2654435761); h2 = Math.imul(h2 ^ ch, 1597334677); }
+    h1 = Math.imul(h1 ^ (h1 >>> 16), 2246822507) ^ Math.imul(h2 ^ (h2 >>> 13), 3266489909);
+    h2 = Math.imul(h2 ^ (h2 >>> 16), 2246822507) ^ Math.imul(h1 ^ (h1 >>> 13), 3266489909);
+    return (4294967296 * (2097151 & h2) + (h1 >>> 0)).toString(36);
+  }
+  window.adminHash = adminHash;
+  var dlg = $("adminDlg");
+  function askAdmin() {
+    $("adminPin").value = ""; $("adminErr").hidden = true;
+    if (dlg.showModal) { dlg.showModal(); } else { dlg.setAttribute("open", ""); }
+    $("adminPin").focus();
+  }
+  function closeAdmin() { if (dlg.close) dlg.close(); else dlg.removeAttribute("open"); }
+  $("adminCancel").addEventListener("click", closeAdmin);
+  $("adminForm").addEventListener("submit", function (e) {
+    e.preventDefault();
+    if (adminHash($("adminPin").value) === ADMIN_HASH) { closeAdmin(); setEditing(true); }
+    else { $("adminErr").hidden = false; $("adminPin").value = ""; $("adminPin").focus(); }
+  });
+  $("editToggle").addEventListener("click", function () { if (editing) setEditing(false); else askAdmin(); });
   $("editDone").addEventListener("click", function () { setEditing(false); });
   $("addItem").addEventListener("click", function () { addRow(false, false); });
   $("addBlank").addEventListener("click", function () { addRow(false, true); });
@@ -677,6 +714,7 @@ aside.panel { position: sticky; top: 16px; display: grid; }
         seen[kk] = r; nodes.push(r);
       });
     });
+    for (var mi = 0; mi < 3; mi++) nodes.push({ head: false, text: "", note: "", opt: false, atau: false, manual: true, short: "", lvl: 0 });
     var ns = new Set();
     nodes.forEach(function (r, i) { r.id = "k" + i; if (!r.head && !r.opt && !r.manual) ns.add(r.id); });
     baseTs = ts.slice(); lists.PBB = nodes; sets.PBB = ns; delete edited.PBB; delete typedBl.PBB; autoKey.PBB = key;
