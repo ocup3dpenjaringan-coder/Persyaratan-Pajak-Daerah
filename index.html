@@ -149,6 +149,8 @@ aside.panel { position: sticky; top: 16px; display: grid; }
   border: 1.5px solid var(--line); background: var(--surface); color: var(--ink); cursor: pointer; }
 .ctl button[aria-pressed="true"] { background: var(--opt-bg); color: var(--opt-ink); border-color: var(--opt-ink); }
 .ctl .del { color: var(--danger); margin-left: auto; }
+.clearbar { display: flex; justify-content: flex-end; padding: 10px 16px 0; }
+.sbtn.clear { color: #b3261e; border-color: #b3261e; }
 .lbtns { display: flex; flex-wrap: wrap; gap: 4px 16px; }
 .reset { background: none; border: 0; font: inherit; font-size: 13px; color: var(--muted); text-decoration: underline; cursor: pointer; padding: 6px 0; }
 .legend { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; margin-top: 10px; font-size: 13px; color: var(--muted); }
@@ -222,6 +224,7 @@ aside.panel { position: sticky; top: 16px; display: grid; }
           <button class="sbtn" id="blankAll" type="button">Kosongkan daftar</button>
           <button class="sbtn" id="restore" type="button">Kembalikan daftar awal</button>
         </div>
+        <div class="clearbar"><button class="sbtn clear" id="reset" type="button">Clear Ceklist</button></div>
         <div class="colhead"><span>No.</span><span>Persyaratan</span><span>Ada</span></div>
         <div id="list"></div>
         <div class="addbar" id="addbar" hidden>
@@ -234,7 +237,6 @@ aside.panel { position: sticky; top: 16px; display: grid; }
         <span>Baris oranye bersifat opsional. Baris titik-titik bisa langsung diketik.</span>
         <span class="lbtns">
           <button class="reset" id="editToggle" type="button" aria-pressed="false">Ubah daftar</button>
-          <button class="reset" id="reset" type="button">Hapus semua centang</button>
         </span>
       </div>
     </section>
@@ -1088,11 +1090,11 @@ aside.panel { position: sticky; top: 16px; display: grid; }
   $("reset").addEventListener("click", function () {
     var b = $("reset");
     if (!resetTimer) {
-      b.textContent = "Yakin? Klik lagi untuk menghapus";
-      resetTimer = setTimeout(function () { b.textContent = "Hapus semua centang"; resetTimer = null; }, 3500);
+      b.textContent = "Yakin? Klik lagi untuk clear";
+      resetTimer = setTimeout(function () { b.textContent = "Clear Ceklist"; resetTimer = null; }, 3500);
       return;
     }
-    clearTimeout(resetTimer); resetTimer = null; b.textContent = "Hapus semua centang";
+    clearTimeout(resetTimer); resetTimer = null; b.textContent = "Clear Ceklist";
     checked.clear();
     listEl.querySelectorAll("input[type=checkbox]").forEach(function (i) { i.checked = false; });
     say(""); update();
