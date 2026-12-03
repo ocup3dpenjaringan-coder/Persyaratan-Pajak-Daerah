@@ -170,6 +170,25 @@ aside.panel { position: sticky; top: 16px; display: grid; }
 .seg { display: flex; flex-wrap: wrap; gap: 8px; }
 .seg button { font: inherit; font-weight: 600; font-size: 14px; min-height: 42px; padding: 8px 14px; border-radius: 10px; border: 1px solid var(--line); background: var(--surface); color: var(--ink); cursor: pointer; text-align: left; }
 .seg button[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
+
+/* Unduh Formulir: tombol dropdown dengan kolom cari */
+.dl{position:relative;display:inline-block;margin:0 0 16px}
+.dl>.btn{min-width:210px;justify-content:space-between}
+.dl-panel{position:absolute;z-index:30;top:calc(100% + 6px);left:0;width:min(560px,calc(100vw - 32px));background:var(--surface);border:1px solid var(--line);border-radius:12px;box-shadow:0 12px 32px rgba(0,0,0,.18);overflow:hidden}
+.dl-panel[hidden]{display:none}
+.dl-search{padding:10px;border-bottom:1px solid var(--line);background:var(--head-bg)}
+.dl-search input{font:inherit;width:100%;min-height:44px;padding:8px 12px;border-radius:10px;border:1.5px solid var(--line);background:var(--surface);color:var(--ink)}
+.dl-search input:focus-visible{outline:2px solid var(--focus);outline-offset:1px}
+.dl-list{list-style:none;margin:0;padding:0;max-height:min(50vh,380px);overflow:auto}
+.dl-list a{display:block;padding:10px 14px;border-top:1px solid var(--line);text-decoration:none;color:var(--ink)}
+.dl-list li:first-child a{border-top:0}
+.dl-list a:hover,.dl-list a:focus-visible{background:var(--head-bg);outline:none}
+.dl-list b{display:block;font-size:14px}
+.dl-list small{display:block;color:var(--muted);font-size:12px;line-height:1.35}
+.dl-list .yr{float:right;margin-left:8px;font-size:12px;font-weight:700;color:var(--accent)}
+.dl-empty{padding:16px;color:var(--muted);font-size:14px}
+.dl-foot{display:flex;justify-content:space-between;gap:8px;padding:8px 14px;border-top:1px solid var(--line);background:var(--head-bg);font-size:12px;color:var(--muted)}
+.dl-foot a{color:var(--accent);font-weight:700}
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
 </style>
 
@@ -179,6 +198,15 @@ aside.panel { position: sticky; top: 16px; display: grid; }
     <h1 id="judul">Ceklist Persyaratan PBB</h1>
     <p class="lead">Pilih jenis pajak, lalu sentuh baris untuk mencentang berkas yang sudah lengkap. Daftarnya langsung muncul di panel hasil, lalu simpan sebagai gambar atau PDF untuk dikirim.</p>
   </header>
+
+  <div class="dl" id="dl">
+    <button class="btn primary" id="dlBtn" type="button" aria-haspopup="true" aria-expanded="false" aria-controls="dlPanel"><span>Unduh Formulir</span><span aria-hidden="true">▾</span></button>
+    <div class="dl-panel" id="dlPanel" hidden>
+      <div class="dl-search"><input id="dlQ" type="search" autocomplete="off" placeholder="Cari formulir (mis. SPOP, PBB, SSPD)" aria-label="Cari formulir"></div>
+      <ul class="dl-list" id="dlList"></ul>
+      <div class="dl-foot"><span id="dlCount"></span><a id="dlSrc" href="https://bprd.jakarta.go.id/document/category/download-formulir-pajak-daerah" target="_blank" rel="noopener">Buka daftar lengkap di Bapenda ↗</a></div>
+    </div>
+  </div>
 
   <nav class="types" id="types" aria-label="Pilih jenis pajak"></nav>
   <p class="fullname" id="fullname"></p>
@@ -202,6 +230,7 @@ aside.panel { position: sticky; top: 16px; display: grid; }
             <option value="Pembetulan data objek pajak"></option>
           </datalist>
           <select id="jenisPbb" hidden aria-label="Jenis permohonan PBB"></select>
+          <select id="jenisX" hidden aria-label="Jenis permohonan"></select>
           <div id="wpWrap" hidden>
             <label for="jenisWp" style="display:block;margin:6px 0">Jenis Wajib Pajak</label>
             <select id="jenisWp" aria-label="Jenis Wajib Pajak">
@@ -714,6 +743,95 @@ aside.panel { position: sticky; top: 16px; display: grid; }
     E: { nama: "Balik nama / mutasi", data: [ K_MOHON, id458(), K_KUASA, K_SPOP, K_SPPT, milik458(0), K_PER(), K_IMB, K_PBG, K_FOTO, K_LUNAS, K_SSPD ] },
     F: { nama: "Surat Keterangan NJOP PBB-P2", data: [ K_MOHON, id458(1), K_KUASA, L("Hasil cetak SPPT PBB-P2 tahun sebelumnya", 0, "Kecuali objek yang tidak diterbitkan SPPT PBB-P2") ] }
   };
+  /* Jenis permohonan + persyaratan untuk pajak daerah DKI Jakarta selain PBB-P2.
+     DRAF: belum bersumber dari SK resmi Bapenda per jenis layanan; sesuaikan lewat menu admin. */
+  var K_SPOPD = function (p) { return L("Formulir SPOPD " + p + " diisi lengkap dan ditandatangani", 0, "Surat Pendaftaran Objek Pajak Daerah"); };
+  var K_NPWPD = L("Kartu NPWPD");
+  var K_DOKUBAH = L("Dokumen pendukung perubahan data");
+  var JENIS = {
+    BPHTB: [
+      { k: "val", nama: "Validasi SSPD BPHTB", data: [ K_MOHON, id458(), K_KUASA,
+        L("SSPD BPHTB diisi lengkap dan ditandatangani"),
+        L("Fotokopi bukti peralihan hak", 0, "Misal: draft akta / AJB dari Notaris atau PPAT, akta hibah, akta waris, risalah lelang, dst."),
+        L("Fotokopi sertipikat / bukti kepemilikan tanah"), L("Fotokopi SPPT PBB-P2 tahun berjalan"),
+        L("Bukti lunas PBB-P2 atau tidak memiliki tunggakan"), L("Foto objek pajak"), L("Fotokopi IMB / PBG", 1) ] },
+      { k: "nol", nama: "Pengenaan 0% BPHTB", data: [ K_MOHON, id458(), K_KUASA,
+        L("SSPD BPHTB diisi lengkap dan ditandatangani"),
+        L("Fotokopi KTP / Kartu Keluarga yang menunjukkan domisili di Jakarta", 0, "Khusus perorangan. Periksa lama domisili menurut ketentuan yang berlaku"),
+        L("Fotokopi SPPT PBB-P2 dan bukti lunas atau tidak memiliki tunggakan"),
+        L("Fotokopi sertipikat / bukti kepemilikan tanah"),
+        L("Draft akta otentik Notaris / PPAT beserta bukti transfer atau pembayaran", 0, "Untuk jual beli"),
+        L("Fotokopi surat keputusan pemberian hak baru dari Kantor Pertanahan", 1, "Untuk perolehan hak baru pertama kali") ] }
+    ],
+    REKLAME: [
+      { k: "baru", nama: "Pendaftaran objek reklame baru", data: [ K_MOHON, id458(), K_KUASA, K_SPOPD("Pajak Reklame"),
+        L("Fotokopi perizinan penyelenggaraan reklame"), L("Gambar desain dan ukuran reklame (panjang, lebar, tinggi)"),
+        L("Foto lokasi rencana pemasangan reklame"), L("Surat persetujuan pemilik lahan / bangunan lokasi pemasangan") ] },
+      { k: "perp", nama: "Perpanjangan reklame", data: [ K_MOHON, id458(), K_KUASA, L("Fotokopi izin reklame sebelumnya"),
+        L("Foto reklame yang terpasang"), L("Bukti pelunasan pajak reklame periode sebelumnya"),
+        L("Surat persetujuan pemilik lahan / bangunan", 1) ] },
+      { k: "betul", nama: "Pembetulan data reklame", data: [ K_MOHON, id458(), K_KUASA, L("Fotokopi ketetapan pajak reklame yang dibetulkan"), K_DOKUBAH ] },
+      { k: "tutup", nama: "Penutupan / pembongkaran reklame", data: [ K_MOHON, id458(), K_KUASA, L("Fotokopi izin reklame"),
+        L("Foto reklame yang sudah dibongkar"), L("Bukti pelunasan pajak reklame") ] }
+    ],
+    PAT: [
+      { k: "baru", nama: "Pendaftaran objek pajak air tanah baru", data: [ K_MOHON, id458(), K_KUASA, K_SPOPD("Pajak Air Tanah"),
+        L("Fotokopi izin pemanfaatan / pengambilan air tanah"), L("Foto sumur / titik pengambilan dan meter air"),
+        L("Catatan pembacaan meter air terakhir") ] },
+      { k: "betul", nama: "Pembetulan data pajak air tanah", data: [ K_MOHON, id458(), K_KUASA, K_NPWPD,
+        L("Fotokopi ketetapan pajak air tanah yang dibetulkan"), K_DOKUBAH, L("Catatan pembacaan meter air terakhir", 1) ] },
+      { k: "tutup", nama: "Penutupan sumur / objek pajak air tanah", data: [ K_MOHON, id458(), K_KUASA, K_NPWPD,
+        L("Bukti penutupan / penyegelan sumur"), L("Foto sumur dan meter air"), L("Bukti pelunasan pajak periode sebelumnya") ] }
+    ],
+    PBJT: [
+      { k: "baru", nama: "Pendaftaran Wajib Pajak / objek PBJT baru", data: [ K_MOHON, id458(), K_KUASA, K_SPOPD("PBJT"),
+        L("Fotokopi NIB / izin usaha"), L("Fotokopi NPWP usaha"), L("Foto tempat usaha") ] },
+      { k: "tambah", nama: "Penambahan objek PBJT", data: [ K_MOHON, id458(), K_KUASA, K_NPWPD, K_SPOPD("PBJT"),
+        L("Fotokopi NIB / izin usaha objek yang ditambahkan"), L("Foto tempat usaha") ] },
+      { k: "betul", nama: "Pembetulan data / identitas PBJT", data: [ K_MOHON, id458(), K_KUASA, K_NPWPD, K_DOKUBAH ] },
+      { k: "tutup", nama: "Penutupan usaha PBJT", data: [ K_MOHON, id458(), K_KUASA, K_NPWPD,
+        L("Bukti penutupan usaha", 0, "Misal: surat keterangan penutupan atau pencabutan izin usaha"),
+        L("Laporan SPTPD masa terakhir dan bukti pelunasan") ] }
+    ],
+    PBBKB: [
+      { k: "baru", nama: "Pendaftaran Wajib Pajak PBBKB baru", data: [ K_MOHON, id458(), K_KUASA, K_SPOPD("PBBKB"),
+        L("Fotokopi izin usaha penyaluran / niaga bahan bakar"), L("Foto lokasi usaha (SPBU / depot)"),
+        L("Laporan volume penyaluran bahan bakar bulan terakhir", 1) ] },
+      { k: "betul", nama: "Pembetulan data / identitas PBBKB", data: [ K_MOHON, id458(), K_KUASA, K_NPWPD, K_DOKUBAH ] },
+      { k: "tutup", nama: "Penutupan usaha PBBKB", data: [ K_MOHON, id458(), K_KUASA, K_NPWPD,
+        L("Bukti penutupan usaha / pencabutan izin"), L("Laporan masa terakhir dan bukti pelunasan") ] }
+    ]
+  };
+  var jenisX = {};
+  function findJenis(code, k) { var a = JENIS[code] || []; for (var i = 0; i < a.length; i++) if (a[i].k === k) return a[i]; return null; }
+  function xDef(code) { return jenisX[code] && jenisX[code] !== "__manual" ? findJenis(code, jenisX[code]) : null; }
+  function xKey(code) { var d = xDef(code); return d ? d.k + "|" + statusWp + "|" + (dikuasakan ? 1 : 0) : "none"; }
+  function applyOther(code, ask) {
+    var key = xKey(code);
+    if (autoKey[code] === key) return true;
+    if (edited[code]) {
+      if (!ask) return true;
+      if (!window.confirm("Daftar " + code + " yang sudah diubah admin akan diganti sesuai jenis permohonan. Lanjutkan?")) return false;
+    }
+    var d = xDef(code), seen = {}, nodes = [];
+    master = !d;
+    (d ? [d] : JENIS[code]).forEach(function (j) {
+      flatten(expandK(j.data, ""), 0, []).forEach(function (r) {
+        var kk = (r.head ? "h" : "i") + r.text;
+        if (seen[kk]) { if (!r.head && !r.opt) seen[kk].opt = false; return; }
+        seen[kk] = r; nodes.push(r);
+      });
+    });
+    for (var mi = 0; mi < 3; mi++) nodes.push({ head: false, text: "", note: "", opt: false, atau: false, manual: true, short: "", lvl: 0 });
+    var ns = new Set();
+    nodes.forEach(function (r, i) { r.id = "x" + i; if (!r.head && !r.opt && !r.manual && d) ns.add(r.id); });
+    master = false;
+    lists[code] = nodes; sets[code] = ns; delete edited[code]; delete typedBl[code]; autoKey[code] = key;
+    if (cur === code) { checked = ns; renderList(); update(); }
+    return true;
+  }
+  function applyCur(ask) { return cur === "PBB" ? applyJenis(ask) : applyOther(cur, ask); }
+  function hasJenis() { return cur === "PBB" ? effTypes().length > 0 : !!xDef(cur); }
   var ALIAS = [ [/baru|pendaftaran/i, "A"], [/pembetulan|koreksi/i, "B"], [/pembatalan|batal/i, "C"], [/pemecahan|pecah/i, "D"], [/balik\s*nama|mutasi/i, "E"], [/njop|keterangan/i, "F"] ];
   var LABELS = Object.keys(KEPKA).map(function (k) { return KEPKA[k].nama; });
   var ORIG_OPTS = $("jenisList").innerHTML, autoKey = {};
@@ -758,15 +876,23 @@ aside.panel { position: sticky; top: 16px; display: grid; }
   }
   function syncPbbUi(code) {
     var isP = code === "PBB", sel = $("jenisPbb"), ts = effTypes(), need = isP && needsStatus(ts);
-    $("jenis").hidden = isP && !manualPbb; sel.hidden = !isP;
+    var sx = $("jenisX");
+    $("jenis").hidden = isP ? !manualPbb : jenisX[code] !== "__manual"; sel.hidden = !isP; sx.hidden = isP;
+    if (!isP && sx.dataset.code !== code) {
+      sx.textContent = ""; sx.dataset.code = code;
+      var ox = document.createElement("option"); ox.value = ""; ox.textContent = "— Pilih jenis permohonan —"; sx.appendChild(ox);
+      JENIS[code].forEach(function (j) { var o = document.createElement("option"); o.value = j.k; o.textContent = j.nama; sx.appendChild(o); });
+      var om2 = document.createElement("option"); om2.value = "__manual"; om2.textContent = "Lainnya (ketik manual)…"; sx.appendChild(om2);
+    }
+    if (!isP) sx.value = jenisX[code] || "";
     if (!sel.options.length) { var o0 = document.createElement("option"); o0.value = ""; o0.textContent = "— Pilih jenis permohonan —"; sel.appendChild(o0); }
     if (sel.options.length === 1) Object.keys(KEPKA).forEach(function (k) { var o = document.createElement("option"); o.value = k; o.textContent = KEPKA[k].nama; sel.appendChild(o); });
     if (!sel.querySelector("[value=__manual]")) { var om = document.createElement("option"); om.value = "__manual"; om.textContent = "Ketik manual…"; sel.appendChild(om); }
     if (isP) sel.value = manualPbb ? "__manual" : (ts.length ? ts[0] : "");
-    $("wpWrap").hidden = !isP;
-    $("kuasaWrap").hidden = !isP; $("kuasa").checked = dikuasakan;
+    $("wpWrap").hidden = false;
+    $("kuasaWrap").hidden = false; $("kuasa").checked = dikuasakan;
     $("jenisWp").value = statusWp;
-    $("wpHint").hidden = !(isP && ts.length && !statusWp);
+    $("wpHint").hidden = !((isP ? ts.length > 0 : !!xDef(code)) && !statusWp);
     $("statusWrap").hidden = !isP;
     $("statusHint").hidden = !(need && !statusPbb);
     $("statusTanah").value = statusPbb;
@@ -784,15 +910,24 @@ aside.panel { position: sticky; top: 16px; display: grid; }
     update();
   });
   $("kuasa").addEventListener("change", function () {
-    var oldD = dikuasakan, oldKey = autoKey.PBB;
-    dikuasakan = $("kuasa").checked; autoKey.PBB = "";
-    if (applyJenis(true) === false) { dikuasakan = oldD; autoKey.PBB = oldKey; }
+    var oldD = dikuasakan, oldKey = autoKey[cur];
+    dikuasakan = $("kuasa").checked; autoKey[cur] = "";
+    if (applyCur(true) === false) { dikuasakan = oldD; autoKey[cur] = oldKey; }
+    update();
+  });
+  $("jenisX").addEventListener("change", function () {
+    var code = cur, v = $("jenisX").value, old = jenisX[code], oldKey = autoKey[code], prevText = $("jenis").value;
+    jenisX[code] = v;
+    if (v === "__manual") { $("jenis").value = ""; syncPbbUi(code); $("jenis").focus(); update(); return; }
+    $("jenis").value = v ? findJenis(code, v).nama : "";
+    autoKey[code] = "";
+    if (applyOther(code, true) === false) { jenisX[code] = old; autoKey[code] = oldKey; $("jenis").value = prevText; }
     update();
   });
   $("jenisWp").addEventListener("change", function () {
-    var oldW = statusWp, oldKey = autoKey.PBB;
-    statusWp = $("jenisWp").value === "badan" ? "badan" : ($("jenisWp").value === "pribadi" ? "pribadi" : ""); autoKey.PBB = "";
-    if (applyJenis(true) === false) { statusWp = oldW; autoKey.PBB = oldKey; }
+    var oldW = statusWp, oldKey = autoKey[cur];
+    statusWp = $("jenisWp").value === "badan" ? "badan" : ($("jenisWp").value === "pribadi" ? "pribadi" : ""); autoKey[cur] = "";
+    if (applyCur(true) === false) { statusWp = oldW; autoKey[cur] = oldKey; }
     update();
   });
   $("statusTanah").addEventListener("change", function () {
@@ -821,11 +956,16 @@ aside.panel { position: sticky; top: 16px; display: grid; }
     checked = sets[code];
     fillOptions(code);
     if (code === "PBB") {
-      if (!manualPbb && !$("jenis").value.trim() && baseTs.length) $("jenis").value = baseTs.map(function (k) { return KEPKA[k].nama; }).join(" & ");
-      if (!manualPbb && !keepEmpty && !matchTypes($("jenis").value).length) $("jenis").value = "Balik nama / mutasi";
+      if (!manualPbb) {
+        $("jenis").value = baseTs.length ? baseTs.map(function (k) { return KEPKA[k].nama; }).join(" & ") : "";
+        if (!$("jenis").value && !keepEmpty) $("jenis").value = "Balik nama / mutasi";
+      }
       applyJenis(false);
-    } else if (manualPbb || LABELS.map(function (n) { return n.toLowerCase(); }).indexOf($("jenis").value.trim().toLowerCase()) >= 0) {
-      $("jenis").value = "";
+    } else {
+      var dx = xDef(code);
+      if (dx) $("jenis").value = dx.nama;
+      else if (jenisX[code] !== "__manual" || manualPbb || LABELS.map(function (n) { return n.toLowerCase(); }).indexOf($("jenis").value.trim().toLowerCase()) >= 0) $("jenis").value = "";
+      applyOther(code, false);
     }
     syncPbbUi(code);
     checked = sets[code];
@@ -874,7 +1014,7 @@ aside.panel { position: sticky; top: 16px; display: grid; }
     t.push(TITLE);
     if (nameVal()) t.push("Pemohon: " + nameVal());
     if (jenisVal()) t.push("Jenis permohonan: " + jenisVal());
-    if (cur === "PBB" && effTypes().length && statusWp) t.push("Jenis Wajib Pajak: " + WP_LBL[statusWp]);
+    if (hasJenis() && statusWp) t.push("Jenis Wajib Pajak: " + WP_LBL[statusWp]);
     if (lawText()) t.push("Dasar hukum: " + lawText());
     if (isDraft()) t.push("(Draf persyaratan, belum resmi)");
     t.push("Tanggal: " + dateStr());
@@ -890,7 +1030,7 @@ aside.panel { position: sticky; top: 16px; display: grid; }
       Object.keys(sets).forEach(function (k) { c[k] = Array.from(sets[k]); });
       var l = {};
       Object.keys(TYPES).forEach(function (k) { if (edited[k] || typedBl[k]) l[k] = rowsOf(k); });
-      localStorage.setItem(KEY, JSON.stringify({ t: cur, c: c, l: l, e: edited, n: $("nama").value, j: $("jenis").value, s: statusPbb, w: statusWp, d: dikuasakan ? 1 : 0, k: keepEmpty ? 1 : 0, m: manualPbb ? 1 : 0, b: baseTs.join("") }));
+      localStorage.setItem(KEY, JSON.stringify({ t: cur, c: c, l: l, e: edited, n: $("nama").value, j: $("jenis").value, s: statusPbb, x: jenisX, w: statusWp, d: dikuasakan ? 1 : 0, k: keepEmpty ? 1 : 0, m: manualPbb ? 1 : 0, b: baseTs.join("") }));
     } catch (e) {}
   }
 
@@ -997,7 +1137,7 @@ aside.panel { position: sticky; top: 16px; display: grid; }
     if (jenisVal()) {
       wrap(g, "Jenis permohonan: " + jenisVal(), W - 2 * M).forEach(function (ln) { g.fillText(ln, M, y); y += 40; });
     }
-    if (cur === "PBB" && effTypes().length && statusWp) { g.fillText("Jenis Wajib Pajak: " + WP_LBL[statusWp], M, y); y += 40; }
+    if (hasJenis() && statusWp) { g.fillText("Jenis Wajib Pajak: " + WP_LBL[statusWp], M, y); y += 40; }
     g.fillText("Tanggal: " + dateStr(), M, y); y += 36;
     if (lawText()) {
       g.fillStyle = "#107a55"; g.font = "500 23px " + FF;
@@ -1186,6 +1326,11 @@ aside.panel { position: sticky; top: 16px; display: grid; }
       if (!edited.PBB) applyJenis(false);
       syncPbbUi("PBB"); renderList();
     }
+    if (cur !== "PBB") {
+      jenisX[cur] = ""; statusWp = ""; dikuasakan = false; $("jenis").value = ""; autoKey[cur] = "";
+      if (!edited[cur]) applyOther(cur, false);
+      syncPbbUi(cur); renderList();
+    }
     listEl.querySelectorAll("input[type=checkbox]").forEach(function (i) { i.checked = false; });
     say(""); update();
   });
@@ -1208,13 +1353,15 @@ aside.panel { position: sticky; top: 16px; display: grid; }
         if (TYPES[k] && Array.isArray(saved.l[k])) { lists[k] = sanitize(saved.l[k]); edited[k] = saved.e ? !!saved.e[k] : true; if (!edited[k]) typedBl[k] = true; }
       });
       if (saved.n) $("nama").value = saved.n;
-      if (saved.j) $("jenis").value = saved.j;
+      if (saved.x && typeof saved.x === "object") Object.keys(saved.x).forEach(function (k) { if (JENIS[k] && typeof saved.x[k] === "string") jenisX[k] = saved.x[k]; });
       if (saved.s) statusPbb = saved.s;
       if (saved.w === "badan" || saved.w === "pribadi" || saved.w === "") statusWp = saved.w;
       if (saved.k) keepEmpty = true;
       if (saved.d) dikuasakan = true;
       if (saved.m) manualPbb = true;
-      if (saved.b) baseTs = saved.b.split("");
+      if (saved.b) baseTs = saved.b.split("").filter(function (k) { return KEPKA[k]; });
+      if (saved.m && saved.t === "PBB" && saved.j) $("jenis").value = saved.j;
+      else if (baseTs.length) $("jenis").value = baseTs.map(function (k) { return KEPKA[k].nama; }).join(" & ");
       if (saved.t && TYPES[saved.t]) cur = saved.t;
     }
   } catch (e) {}
@@ -1224,6 +1371,94 @@ aside.panel { position: sticky; top: 16px; display: grid; }
   getDl().then(function (d) {
     if (!d) say("Simpan file hanya tersedia saat halaman dibuka di Claude atau browser yang mendukung. Salin teks dan WhatsApp tetap bisa dipakai.");
   });
+})();
+</script>
+
+<script>
+/* Daftar formulir (sumber: bprd.jakarta.go.id/document/category/download-formulir-pajak-daerah).
+   Unduh langsung: isi "slug" = bagian akhir alamat halaman formulir, mis. halaman
+   bprd.jakarta.go.id/peraturan-perpajakan/spop-pbbp2-2026  ->  slug:"spop-pbbp2-2026".
+   Tanpa slug, item membuka halaman daftar formulir Bapenda. Semua formulir di bawah sudah punya slug. */
+(function () {
+  var SRC = "https://bprd.jakarta.go.id/document/category/download-formulir-pajak-daerah";
+  var DL = "https://bapenda.jakarta.go.id/peraturan-perpajakan/unduh/";
+  function href(f) { return f.url || (f.slug ? DL + encodeURIComponent(f.slug) : SRC); }
+  var FORMULIR = [
+    {"n": "SPOPD PBJT ATAS JASA KESENIAN DAN HIBURAN 2026", "d": "SURAT PENDAFTARAN OBJEK PAJAK DAERAH PAJAK BARANG DAN JASA TERTENTU ATAS JASA KESENIAN DAN HIBURAN 2026", "y": 2026, "slug": "spopd-pbjt-atas-jasa-kesenian-dan-hiburan-2026"},
+    {"n": "SKPD PKB 2026", "d": "SURAT KETETAPAN PAJAK DAERAH PAJAK KENDARAAN BERMOTOR 2026", "y": 2026, "slug": "skpd-pkb-2026"},
+    {"n": "SPOP PBB-P2 2026", "d": "SURAT PEMBERITAHUAN OBJEK PAJAK PBB-P2 2026", "y": 2026, "slug": "spop-pbbp2-2026"},
+    {"n": "SPOPD PBJT ATAS JASA PARKIR 2026", "d": "SURAT PENDAFTARAN OBJEK PAJAK DAERAH PAJAK BARANG DAN JASA TERTENTU ATAS JASA PARKIR 2026", "y": 2026, "slug": "spopd-pbjt-atas-jasa-parkir-2026"},
+    {"n": "SPTPD PBJT ATAS MAKANAN DAN/ATAU MINUMAN 2026", "d": "SURAT PEMBERITAHUAN PAJAK DAERAH PAJAK BARANG DAN JASA TERTENTU ATAS MAKANAN DAN/ATAU MINUMAN 2026", "y": 2026, "slug": "sptpd-pbjt-atas-makanan-danatau-minuman-2026"},
+    {"n": "SKPDKBT 2026", "d": "SURAT KETETAPAN PAJAK DAERAH KURANG BAYAR TAMBAHAN 2026", "y": 2026, "slug": "skpdkbt-2026"},
+    {"n": "SKPD PKB DAN BBNKB YANG DIOPERASIKAN DI AIR 2026", "d": "SURAT KETETAPAN PAJAK DAERAH PAJAK KENDARAAN BERMOTOR DAN BEA BALIK NAMA KENDARAAN BERMOTOR YANG DIOPERASIKAN DI AIR 2026", "y": 2026, "slug": "skpd-pkb-dan-bbnkb-yang-dioperasikan-di-air-2026"},
+    {"n": "LSPOP PBB-P2 individual 2026", "d": "LAMPIRAN SURAT PEMBERITAHUAN OBJEK PAJAK BUMI DAN BANGUNAN (LSPOP) INDIVIDUAL NONSTANDAR PBB-P2 2026", "y": 2026, "slug": "lspop-pbbp2-individual-2026"},
+    {"n": "SSPD 2026", "d": "SURAT SETORAN PAJAK DAERAH 2026", "y": 2026, "slug": "sspd-2026"},
+    {"n": "STPD 2026", "d": "SURAT TAGIHAN PAJAK DAERAH", "y": 2026, "slug": "stpd-2026"},
+    {"n": "SPTPD PBJT ATAS JASA PERHOTELAN 2026", "d": "SURAT PEMBERITAHUAN PAJAK DAERAH PAJAK BARANG DAN JASA TERTENTU ATAS JASA PERHOTELAN 2026", "y": 2026, "slug": "sptpd-pbjt-atas-jasa-perhotelan-2026"},
+    {"n": "SPTPD PBJT ATAS JASA KESENIAN DAN HIBURAN 2026", "d": "SURAT PEMBERITAHUAN PAJAK DAERAH PAJAK BARANG DAN JASA TERTENTU ATAS JASA KESENIAN DAN HIBURAN 2026", "y": 2026, "slug": "sptpd-pbjt-atas-jasa-kesenian-dan-hiburan-2026"},
+    {"n": "SPOPD PKB DAN BBNKB 2026", "d": "SURAT PENDAFTARAN OBJEK PAJAK DAERAH PAJAK KENDARAAN BERMOTOR DAN BEA BALIK NAMA KENDARAAN BERMOTOR 2026", "y": 2026, "slug": "spopd-pkb-dan-bbnkb-2026"},
+    {"n": "SPOPD PAT 2026", "d": "SURAT PENDAFTARAN OBJEK PAJAK DAERAH PAJAK AIR TANAH 2026", "y": 2026, "slug": "spopd-pat-2026"},
+    {"n": "SPTPD PBBKB 2026", "d": "SURAT PEMBERITAHUAN PAJAK DAERAH PAJAK BAHAN BAKAR KENDARAAN BERMOTOR 2026", "y": 2026, "slug": "sptpd-pbbkb-2026"},
+    {"n": "SPTPD PBJT Listrik 2026", "d": "SURAT PEMBERITAHUAN PAJAK DAERAH PAJAK BARANG DAN JASA TERTENTU ATAS TENAGA LISTRIK 2026", "y": 2026, "slug": "sptpd-pbjt-listrik-2026"},
+    {"n": "SPOPD PBJT ATAS TENAGA LISTRIK 2026", "d": "SURAT PENDAFTARAN OBJEK PAJAK DAERAH PAJAK BARANG DAN JASA TERTENTU ATAS TENAGA LISTRIK 2026", "y": 2026, "slug": "spopd-pbjt-atas-tenaga-listrik-2026"},
+    {"n": "SPOPD PBJT ATAS MAKANAN DAN/ATAU MINUMAN 2026", "d": "SURAT PENDAFTARAN OBJEK PAJAK DAERAH PAJAK BARANG DAN JASA TERTENTU ATAS MAKANAN DAN/ATAU MINUMAN 2026", "y": 2026, "slug": "spopd-pbjt-atas-makanan-danatau-minuman-2026"},
+    {"n": "SKPD PAT 2026", "d": "SURAT KETETAPAN PAJAK DAERAH PAJAK AIR TANAH 2026", "y": 2026, "slug": "skpd-pat-2026"},
+    {"n": "LSPOP PBB-P2 2026", "d": "LAMPIRAN SURAT PEMBERITAHUAN OBJEK PAJAK BUMI DAN BANGUNAN (LSPOP) PBB-P2 2026", "y": 2026, "slug": "lspop-pbbp2-2026"},
+    {"n": "SPTPD PBJT ATAS JASA PARKIR 2026", "d": "SURAT PEMBERITAHUAN PAJAK DAERAH PAJAK BARANG DAN JASA TERTENTU ATAS JASA PARKIR 2026", "y": 2026, "slug": "sptpd-pbjt-atas-jasa-parkir-2026"},
+    {"n": "SPOPD PKB DAN BBNKB YANG DIOPERASIKAN DI AIR 2026", "d": "SURAT PENDAFTARAN OBJEK PAJAK DAERAH PAJAK KENDARAAN BERMOTOR DAN BEA BALIK NAMA KENDARAAN BERMOTOR YANG DIOPERASIKAN DI AIR 2026", "y": 2026, "slug": "spopd-pkb-dan-bbnkb-yang-dioperasikan-di-air-2026"},
+    {"n": "SPOPD PBBKB 2026", "d": "SURAT PENDAFTARAN OBJEK PAJAK DAERAH PAJAK BAHAN BAKAR KENDARAAN BERMOTOR 2026", "y": 2026, "slug": "spopd-pbbkb-2026"},
+    {"n": "SKPDLB 2026", "d": "SURAT KETETAPAN PAJAK DAERAH LEBIH BAYAR 2026", "y": 2026, "slug": "skpdlb-2026"},
+    {"n": "SKKP PKB dan BBNKB 2026", "d": "SURAT KETETAPAN KEWAJIBAN PEMBAYARAN PKB dan BBNKB 2026", "y": 2026, "slug": "skkp-pkb-dan-bbnkb-2026"},
+    {"n": "SKPDN 2026", "d": "SURAT KETETAPAN PAJAK DAERAH NIHIL 2026", "y": 2026, "slug": "skpdn-2026"},
+    {"n": "SKPDKB 2026", "d": "SURAT KETETAPAN PAJAK DAERAH KURANG BAYAR 2026", "y": 2026, "slug": "skpdkb-2026"},
+    {"n": "SPOPD PBJT ATAS JASA PERHOTELAN 2026", "d": "SURAT PENDAFTARAN OBJEK PAJAK DAERAH PAJAK BARANG DAN JASA TERTENTU ATAS JASA PERHOTELAN 2026", "y": 2026, "slug": "spopd-pbjt-atas-jasa-perhotelan-2026"},
+    {"n": "Format Surat Pernyataan Keputusan Gubernur 722 Tahun 2025", "d": "Surat pernyataan bersedia melakukan pelaporan data transaksi usaha secara elektronik dengan sistem E-TRAPT, Keputusan Gubernur No 722 Tahun 2025", "y": 2025, "slug": "format-surat-pernyataan-keputusan-gubernur-722tahun2025"},
+    {"n": "SPTPD PBB KB", "d": "Surat Pemberitahuan Pajak Daerah (SPTPD) Pajak Bahan Bakar Kendaraan Bermotor", "y": 2025, "slug": "sptpd-pbb-kb"},
+    {"n": "SPTPD PBJT Jasa Perhotelan", "d": "Surat Pemberitahuan Pajak Daerah (SPTPD) Pajak Barang dan Jasa Tertentu atas Jasa Perhotelan", "y": 2025, "slug": "sptpd-pbjt-jasa-perhotelan"},
+    {"n": "SPTPD PBJT Tenaga Listrik", "d": "Surat Pemberitahuan Pajak Daerah (SPTPD) Pajak Barang dan Jasa Tertentu atas Tenaga Listrik", "y": 2025, "slug": "sptpd-pbjt-tenaga-listrik"},
+    {"n": "Format 14 SPTPD PBJT HOTEL", "d": "Format 14 Surat Pemberitahuan Pajak Daerah Pajak Barang dan Jasa Tertentu atas Jasa Perhotelan (SPTPD PBJT HOTEL)", "y": 2025, "slug": "format-14-surat-pemberitahuan-pajak-daerah-pajak-barang-dan-jasa-tertentu-atas-jasa-perhotelan-sptpd-pbjt-hotel"},
+    {"n": "SPTPD PBJT Jasa Kesenian dan Hiburan", "d": "Surat Pemberitahuan Pajak Daerah (SPTPD) Pajak Barang dan Jasa Tertentu atas Jasa Kesenian dan Hiburan", "y": 2025, "slug": "sptpd-pbjt-jasa-kesenian-dan-hiburan"},
+    {"n": "SPTPD PBJT Makanan dan Minuman", "d": "Surat Pemberitahuan Pajak Daerah (SPTPD) Pajak Barang dan Jasa Tertentu atas Makanan dan/atau Minuman", "y": 2025, "slug": "sptpd-pbjt-makanan-dan-minuman"},
+    {"n": "Format 12 SPTPD PBJT MAKMIN", "d": "Format 12 Surat Pemberitahuan Pajak Daerah Pajak Barang dan Jasa Tertentu atas Makanan dan/atau Minuman (SPTPD PBJT MAKMIN)", "y": 2025, "slug": "format-12-surat-pemberitahuan-pajak-daerah-pajak-barang-dan-jasa-tertentu-atas-makanan-danatau-minuman-sptpd-pbjt-makmin"},
+    {"n": "SPOPD PKB & BBNKB", "d": "Surat Pendaftaran Objek Pajak Daerah (SPOPD) Pajak Kendaraan Bermotor dan Bea Balik Nama Kendaraan Bermotor", "y": 2024, "slug": "spopd-pkb-bbnkb"},
+    {"n": "Kartu NPWPD", "d": "Kartu Nomor Pokok Wajib Pajak Daerah (NPWPD)", "y": 2024, "slug": "kartu-npwpd"},
+    {"n": "SPTPD PBB-KB", "d": "Surat Pemberitahuan Pajak Daerah (SPTPD) Pajak Bahan Bakar Kendaraan Bermotor", "y": 2024, "slug": "sptpd-pbbkb"},
+    {"n": "SPOPD Pajak Air Tanah (PAT)", "d": "Surat Pendaftaran Objek Pajak Daerah (SPOPD) Pajak Air Tanah (PAT)", "y": 2024, "slug": "spopd-pajak-air-tanah-pat"},
+    {"n": "SPOPD PBB-KB", "d": "Surat Pendaftaran Objek Pajak Daerah (SPOPD) Pajak Bahan Bakar Kendaraan Bermotor (PBB-KB)", "y": 2024, "slug": "spopd-pbbkb"},
+    {"n": "LSPOP PBB-P2", "d": "Lampiran Surat Pemberitahuan Objek Pajak (LSPOP) PBB-P2", "y": 2024, "slug": "lspop-pbbp2"},
+    {"n": "SSPD", "d": "Surat Setoran Pajak Daerah (SSPD)", "y": 2024, "slug": "sspd"},
+    {"n": "SKPD", "d": "Surat Ketetapan Pajak Daerah (SKPD)", "y": 2024, "slug": "skpd"},
+    {"n": "SKPDLB", "d": "Surat Ketetapan Pajak Daerah Lebih Bayar (SKPDLB)", "y": 2024, "slug": "skpdlb"},
+    {"n": "SKPDN", "d": "Surat Ketetapan Pajak Daerah Nihil (SKPDN)", "y": 2024, "slug": "skpdn"},
+    {"n": "SKPDKB", "d": "Surat Ketetapan Pajak Daerah Kurang Bayar (SKPDKB)", "y": 2024, "slug": "skpdkb"},
+    {"n": "STPD", "d": "Surat Tagihan Pajak Daerah Bunga/Denda Penagihan (STPD)", "y": 2024, "slug": "stpd"},
+    {"n": "SPOP PBB-P2", "d": "Surat Pemberitahuan Objek Pajak (SPOP) Pajak Bumi dan Bangunan Perdesaan dan Perkotaan", "y": 2024, "slug": "spop-pbbp2"},
+    {"n": "SKPDKBT", "d": "Surat Ketetapan Pajak Daerah Kurang Bayar Tambahan (SKPDKBT)", "y": 2024, "slug": "skpdkbt"},
+    {"n": "SKPD Pajak Reklame", "d": "Surat Ketetapan Pajak Daerah (SKPD) Pajak Reklame", "y": 2024, "slug": "skpd-pajak-reklame"},
+    {"n": "LSPOP Individu", "d": "Lampiran Surat Pemberitahuan Objek Pajak (LSPOP) Individu", "y": 2024, "slug": "lspop-individu"},
+    {"n": "BPRD SPTPD P.PARKIR", "d": "Formulir SPTPD Pajak Parkir", "y": 2024, "slug": "bprd-sptpd-pparkir"}
+  ];
+  var $ = function (id) { return document.getElementById(id); };
+  var btn = $("dlBtn"), panel = $("dlPanel"), q = $("dlQ"), list = $("dlList"), cnt = $("dlCount");
+  function esc(t) { return String(t).replace(/[&<>"]/g, function (c) { return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]; }); }
+  function render() {
+    var k = q.value.trim().toLowerCase();
+    var hit = FORMULIR.filter(function (f) { return !k || (f.n + " " + f.d + " " + f.y).toLowerCase().indexOf(k) > -1; });
+    list.innerHTML = hit.length ? hit.map(function (f) {
+      var direct = !!(f.url || f.slug);
+      return '<li><a href="' + esc(href(f)) + '"' + (direct ? ' download' : '') + ' target="_blank" rel="noopener"><b><span class="yr">' + f.y + (direct ? ' · ⬇ PDF' : '') + '</span>' + esc(f.n) + '</b><small>' + esc(f.d) + (direct ? '' : ' — membuka halaman Bapenda') + '</small></a></li>';
+    }).join("") : '<li class="dl-empty">Formulir tidak ditemukan. Coba kata kunci lain.</li>';
+    cnt.textContent = hit.length + " dari " + FORMULIR.length + " formulir";
+  }
+  function open(v) {
+    panel.hidden = !v; btn.setAttribute("aria-expanded", v ? "true" : "false");
+    if (v) { q.value = ""; render(); q.focus(); }
+  }
+  btn.addEventListener("click", function () { open(panel.hidden); });
+  q.addEventListener("input", render);
+  document.addEventListener("click", function (e) { if (!panel.hidden && !$("dl").contains(e.target)) open(false); });
+  document.addEventListener("keydown", function (e) { if (e.key === "Escape" && !panel.hidden) { open(false); btn.focus(); } });
+  render();
 })();
 </script>
 
